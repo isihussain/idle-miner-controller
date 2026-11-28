@@ -9,4 +9,5 @@ config.json
 xmrig-config.json
 .env
 secrets.env
+*.secrets.json
 *.log

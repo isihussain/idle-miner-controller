@@ -24,39 +24,39 @@ Server mode is especially useful for Ubuntu and Debian hosts. CPU-only monitorin
 - Waits for the configured desktop idle period, or checks server CPU/demand signals.
 - Converts the configured CPU percentage into an XMRig thread limit and requests the lowest process priority.
 - Fails closed: unavailable activity/CPU readings or an invalid demand response keep mining stopped.
-- Keeps control local. Optional OpenRouter summaries are disabled by default and never make mining decisions.
+- Keeps control local. OpenRouter summaries are opt-in and never make mining decisions.
 
 This is a resource-use controller, not a profitability tool. Use it only on machines you own or are authorized to use, and make sure mining is permitted by your customer agreements and hosting provider.
 
 ## Requirements
 
 - Python **3.10 or newer**.
-- A separately installed XMRig binary and an XMRig JSON config with your pool and wallet settings.
+- A separately installed XMRig binary. The first-run wizard creates its JSON config from your pool and wallet details.
 - Linux desktop mode: an X11 session and `xprintidle` (for example, `sudo apt install xprintidle`). Headless Linux should use `server` mode. Wayland desktop idle detection is not available.
 - macOS desktop mode uses the built-in Core Graphics/Quartz API. No additional Python package is required.
 
 ## Quick start
 
 1. Get XMRig from the [official releases](https://github.com/xmrig/xmrig/releases) or build it from the [official source](https://github.com/xmrig/xmrig). This project does not bundle it.
-2. Copy `xmrig-config.example.json` to `xmrig-config.json`. Set your pool and wallet, then restrict access to this file to the account running the controller.
-3. Copy `config.example.json` to `config.json`. Set `xmrig.executable` to your XMRig binary and `xmrig.config` to the config you just created.
-4. From the repository directory, install and start the controller:
+2. From the repository directory, install the controller and invoke it. If `config.json` does not exist, the first-run wizard opens automatically, creates the local files, then exits. Review them and run the command once more to start monitoring:
 
    **macOS / Linux**
 
    ```sh
    python3 -m pip install .
-   idle-miner-controller --config config.json
+   python3 -m idle_miner_controller
    ```
 
    **Windows**
 
    ```powershell
    py -m pip install .
-   idle-miner-controller --config config.json
+   py -m idle_miner_controller
    ```
 
-Mining starts disabled. In desktop mode, the controller waits until `idle_after_seconds` has elapsed since the last input. In server mode, CPU use must stay below the resume threshold for the configured period; if a `busy_url` is set, it must also report that mining is safe.
+The wizard asks for the mode, XMRig executable path, XMR wallet address, pool address and TLS choice. In server mode, it can also take an optional customer-work endpoint. It asks for an OpenRouter key using hidden terminal input; press Enter to skip AI summaries. The controller and miner configs are created locally; on macOS/Linux, the wallet and API key files are restricted to your user. The key file is local plaintext, not encrypted; on Windows it uses the containing folder's access permissions. Review the prompts and values before starting the controller.
+
+Mining starts disabled. After setup, the controller waits until `idle_after_seconds` has elapsed since the last input. In server mode, CPU use must stay below the resume threshold for the configured period; if a `busy_url` is set, it must also report that mining is safe. Run `python3 -m idle_miner_controller --setup` (macOS/Linux) or `py -m idle_miner_controller --setup` (Windows) to reconfigure. Add `--config <path>` to use a custom config file.
 
 ## Modes and resource limits
 
@@ -84,11 +84,13 @@ On macOS, XMRig is also started with its battery-pause option, so it pauses when
 
 ## Optional OpenRouter summaries
 
-Set `openrouter.enabled` to `true` in `config.json` and choose a model. The key is read from the environment variable named by `openrouter.api_key_env` (default: `OPENROUTER_API_KEY`); it is not stored in the config file. Requests use the [OpenRouter Chat Completions API](https://openrouter.ai/docs/api/api-reference/chat/send-chat-completion-request).
+During first-run setup, enter an [OpenRouter API key](https://openrouter.ai/settings/keys) to enable summaries, or press Enter to skip. The key is read from `OPENROUTER_API_KEY` when that environment variable is set; otherwise, the wizard stores it in a separate local secrets file, not in `config.json`. On macOS/Linux, that file is mode `0600`; on Windows, it inherits the permissions of its containing folder. Requests use the [OpenRouter Chat Completions API](https://openrouter.ai/docs/api/api-reference/chat/send-chat-completion-request).
 
-On mining state changes, the controller may send a small, whitelisted status snapshot: mode, state, reason, and the relevant coarse CPU/idle/demand values. It never sends pool URLs, wallet addresses, file paths, or host names. OpenRouter writes a short summary to the log; the summary cannot start or stop XMRig. Requests are asynchronous and rate-limited, and API errors do not affect miner control. Leave the feature disabled if you do not want status data sent to OpenRouter and its selected model/provider. Check model pricing before choosing a paid model; `openrouter/free` is only the example setting.
+The default model is [`openrouter/free`](https://openrouter.ai/openrouter/free), a zero-priced free-model router with rate limits. If you opt in during setup, the wizard can add a paid model as a fallback. OpenRouter tries models in order, so the paid model may be billed if it answers after the free route errors. The wizard names this charge risk and requires explicit consent; without it, the integration stays free-only. Set a spending limit on your [OpenRouter API key](https://openrouter.ai/settings/keys) if you enable a paid fallback. You can also set `openrouter.fallback_model` manually. API summaries are optional.
 
-For systemd, store `OPENROUTER_API_KEY` in a restricted environment file; for desktop use, set it in the controller user's environment.
+On mining state changes, the controller may send a small, whitelisted status snapshot: mode, state, reason, and the relevant coarse CPU/idle/demand values. It never sends pool URLs, wallet addresses, file paths, or host names. OpenRouter writes a short summary to the log; the summary cannot start or stop XMRig. Requests are asynchronous and rate-limited, and API errors do not affect miner control. Leave the feature disabled if you do not want status data sent to OpenRouter and its selected model/provider. Review the selected model's pricing and usage terms before enabling a paid fallback.
+
+For systemd, either use the local secrets file created by setup or store `OPENROUTER_API_KEY` in a restricted environment file. For desktop use, set that environment variable in the controller user's environment if you prefer it over the secrets file.
 
 ## Configuration and service setup
 
@@ -102,9 +104,11 @@ For systemd, store `OPENROUTER_API_KEY` in a restricted environment file; for de
 | `server.resume_below_cpu_percent` | Lower CPU threshold required before resuming |
 | `server.resume_after_seconds` | Required low-load period before resuming |
 | `server.busy_url` | Optional customer-work safety signal endpoint |
-| `openrouter.enabled` | Optional AI status summaries; off by default |
+| `openrouter.enabled` | Optional AI status summaries; off unless setup receives an API key |
+| `openrouter.fallback_model` | Paid fallback model, only configured after explicit setup consent |
+| `openrouter.api_key_file` | Local secrets file path; environment variable takes precedence |
 
-For Linux, run under a dedicated unprivileged account. An example unit is in [`contrib/systemd/idle-miner-controller.service`](contrib/systemd/idle-miner-controller.service); configure its paths and log directory for your host. `KillMode=control-group` stops XMRig when systemd stops the controller. The controller does not need root.
+For Linux, run setup interactively once before enabling the service, then use a dedicated unprivileged account. An example unit is in [`contrib/systemd/idle-miner-controller.service`](contrib/systemd/idle-miner-controller.service); configure its paths and log directory for your host. `KillMode=control-group` stops XMRig when systemd stops the controller. The controller does not need root.
 
 For Windows, use Task Scheduler to run the controller under the account that owns the XMRig config. A Windows Job Object ties the miner lifetime to the controller process.
 
@@ -115,7 +119,7 @@ This repository is an **orchestration layer**, not a fork or bundled copy of the
 | Project / API | How this controller uses it |
 | --- | --- |
 | [XMRig](https://github.com/xmrig/xmrig) | External mining process, configured and started/stopped by this controller. XMRig provides official binaries for Windows, Linux, and macOS. |
-| [OpenRouter](https://openrouter.ai/) | Optional status-summary API integration; disabled by default and never part of the control policy. |
+| [OpenRouter](https://openrouter.ai/) | Opt-in status-summary API integration; never part of the control policy. |
 | Windows Win32 / macOS Core Graphics / Linux X11 | Native or system-provided input-idle signals for desktop mode. |
 | [`xprintidle`](https://github.com/g0hl1n/xprintidle) | Reads X11 idle time on Linux desktops. |
 

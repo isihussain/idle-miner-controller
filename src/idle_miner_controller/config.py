@@ -23,7 +23,9 @@ class Config:
     busy_url_timeout_seconds: float
     openrouter_enabled: bool
     openrouter_model: str
+    openrouter_fallback_model: str | None
     openrouter_api_key_env: str
+    openrouter_api_key_file: Path | None
     openrouter_min_interval_seconds: float
 
 
@@ -97,9 +99,15 @@ def load_config(path: Path) -> Config:
     openrouter_model = openrouter.get("model", "openrouter/free")
     if not isinstance(openrouter_model, str) or (openrouter_enabled and not openrouter_model.strip()):
         raise ValueError("Set 'openrouter.model' when OpenRouter is enabled")
+    fallback_model = openrouter.get("fallback_model")
+    if fallback_model is not None and (not isinstance(fallback_model, str) or not fallback_model.strip()):
+        raise ValueError("'openrouter.fallback_model' must be a non-empty model ID or null")
     api_key_env = openrouter.get("api_key_env", "OPENROUTER_API_KEY")
     if not isinstance(api_key_env, str) or not api_key_env.strip():
         raise ValueError("'openrouter.api_key_env' must be a non-empty environment variable name")
+    api_key_file_value = openrouter.get("api_key_file")
+    if api_key_file_value is not None and (not isinstance(api_key_file_value, str) or not api_key_file_value.strip()):
+        raise ValueError("'openrouter.api_key_file' must be a non-empty path or null")
     min_interval = float(openrouter.get("min_interval_seconds", 600))
     if min_interval < 60:
         raise ValueError("'openrouter.min_interval_seconds' must be at least 60")
@@ -120,6 +128,8 @@ def load_config(path: Path) -> Config:
         busy_url_timeout_seconds=timeout,
         openrouter_enabled=openrouter_enabled,
         openrouter_model=openrouter_model,
+        openrouter_fallback_model=fallback_model,
         openrouter_api_key_env=api_key_env,
+        openrouter_api_key_file=_path(api_key_file_value, base) if api_key_file_value else None,
         openrouter_min_interval_seconds=min_interval,
     )

@@ -18,7 +18,9 @@
   "openrouter": {
     "enabled": false,
     "model": "openrouter/free",
+    "fallback_model": null,
     "api_key_env": "OPENROUTER_API_KEY",
+    "api_key_file": null,
     "min_interval_seconds": 600
   }
 }

@@ -15,6 +15,7 @@ from .demand import safe_to_mine
 from .miner import MinerProcess
 from .openrouter import OpenRouterAdvisor
 from .policy import ServerPolicy
+from .setup_wizard import configure
 
 
 LOG = logging.getLogger("idle_miner_controller")
@@ -22,7 +23,13 @@ LOG = logging.getLogger("idle_miner_controller")
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Run XMRig only while a machine is idle")
-    parser.add_argument("--config", type=Path, required=True, help="Path to controller JSON config")
+    parser.add_argument(
+        "--config",
+        type=Path,
+        default=Path("config.json"),
+        help="Path to controller JSON config (default: ./config.json)",
+    )
+    parser.add_argument("--setup", action="store_true", help="Run the first-time setup wizard")
     parser.add_argument("--version", action="version", version=f"Idle Miner Controller {__version__}")
     return parser
 
@@ -33,7 +40,9 @@ def run(config: Config) -> int:
     advisor = OpenRouterAdvisor(
         config.openrouter_enabled,
         config.openrouter_model,
+        config.openrouter_fallback_model,
         config.openrouter_api_key_env,
+        config.openrouter_api_key_file,
         config.openrouter_min_interval_seconds,
     )
     stopping = False
@@ -142,6 +151,17 @@ def run(config: Config) -> int:
 
 def main() -> int:
     args = _parser().parse_args()
+    if args.setup or not args.config.expanduser().exists():
+        try:
+            if not configure(args.config):
+                return 1
+            return 0
+        except KeyboardInterrupt:
+            print("Setup cancelled.", file=sys.stderr)
+            return 130
+        except (OSError, RuntimeError, ValueError) as exc:
+            print(f"Setup error: {exc}", file=sys.stderr)
+            return 2
     try:
         config = load_config(args.config)
     except (TypeError, ValueError) as exc:

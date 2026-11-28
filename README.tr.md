@@ -24,39 +24,39 @@ Sunucu modu özellikle Ubuntu ve Debian makineleri için uygundur. Yalnızca CPU
 - Masaüstünde belirlenen boşta süresini bekler; sunucuda CPU ve isteğe bağlı iş sinyallerini izler.
 - Ayarlanan CPU yüzdesini XMRig thread sınırına çevirir ve en düşük süreç önceliğini ister.
 - Güvenli şekilde kapalı kalır: etkinlik/CPU ölçümü alınamazsa veya yoğunluk yanıtı geçersizse mining başlamaz.
-- Denetimi yerel tutar. İsteğe bağlı OpenRouter özetleri varsayılan olarak kapalıdır ve mining kararlarını vermez.
+- Denetimi yerel tutar. OpenRouter özetleri isteğe bağlıdır ve mining kararlarını vermez.
 
 Bu yazılım kaynak kullanımını kontrol eder; kârlılık aracı değildir. Yalnızca size ait veya kullanma izniniz olan makinelerde çalıştırın. Müşteri sözleşmelerinizin ve barındırma sağlayıcınızın mining'e izin verdiğinden emin olun.
 
 ## Gereksinimler
 
 - Python **3.10 veya üzeri**.
-- Ayrı olarak kurulmuş bir XMRig ikilisi ve havuz/cüzdan ayarlarınızı içeren XMRig JSON yapılandırması.
+- Ayrı olarak kurulmuş bir XMRig ikilisi. İlk kurulum sihirbazı havuz ve cüzdan bilgilerinizle XMRig JSON yapılandırmasını oluşturur.
 - Linux masaüstü modu: X11 oturumu ve `xprintidle` (örneğin `sudo apt install xprintidle`). Ekransız Linux için `server` modunu kullanın. Wayland masaüstünde boşta süresi algılanmaz.
 - macOS masaüstü modu yerleşik Core Graphics/Quartz API'sini kullanır; ek Python paketi gerekmez.
 
 ## Hızlı başlangıç
 
 1. XMRig'i [resmi sürümlerden](https://github.com/xmrig/xmrig/releases) indirin veya [resmi kaynak kodundan](https://github.com/xmrig/xmrig) derleyin. Bu proje XMRig'i içermez.
-2. `xmrig-config.example.json` dosyasını `xmrig-config.json` olarak kopyalayın. Havuz ve cüzdan bilgilerinizi girin; dosyaya yalnızca denetleyiciyi çalıştıran kullanıcı erişebilsin.
-3. `config.example.json` dosyasını `config.json` olarak kopyalayın. `xmrig.executable` alanına miner ikilisinin, `xmrig.config` alanına kendi yapılandırmanızın yolunu yazın.
-4. Depo dizininde denetleyiciyi kurup başlatın:
+2. Depo dizininde denetleyiciyi kurup çalıştırın. `config.json` yoksa ilk kurulum sihirbazı otomatik açılır, yerel dosyaları oluşturup çıkar. Dosyaları gözden geçirdikten sonra izlemeyi başlatmak için komutu bir kez daha çalıştırın:
 
    **macOS / Linux**
 
    ```sh
    python3 -m pip install .
-   idle-miner-controller --config config.json
+   python3 -m idle_miner_controller
    ```
 
    **Windows**
 
    ```powershell
    py -m pip install .
-   idle-miner-controller --config config.json
+   py -m idle_miner_controller
    ```
 
-Başlangıçta mining kapalıdır. Masaüstü modunda son kullanıcı girdisinden sonra `idle_after_seconds` kadar bekler. Sunucu modunda CPU kullanımı yeniden başlatma eşiğinin altında belirtilen süre boyunca kalmalıdır; `busy_url` ayarlanmışsa uç nokta da mining'in güvenli olduğunu bildirmelidir.
+Sihirbaz çalışma modunu, XMRig ikilisinin yolunu, XMR cüzdan adresini, havuz adresini ve TLS tercihini sorar. Sunucu modunda isteğe bağlı müşteri işi uç noktası da girilebilir. OpenRouter API anahtarını gizli terminal girişiyle alır; AI özetlerini atlamak için Enter'a basın. Denetleyici ve miner yapılandırmaları yerel olarak oluşturulur; macOS/Linux'ta cüzdan ve API anahtarı dosyalarına yalnızca kendi kullanıcınız erişebilir. API anahtarı yerel dosyada şifrelenmeden saklanır; Windows'ta klasörün erişim izinlerini devralır. Denetleyiciyi başlatmadan önce girdileri ve dosyaları gözden geçirin.
+
+Mining başlangıçta kapalıdır. Kurulumdan sonra denetleyici, son kullanıcı girdisinden itibaren `idle_after_seconds` süresini bekler. Sunucu modunda CPU kullanımı belirlenen süre boyunca yeniden başlatma eşiğinin altında kalmalıdır; `busy_url` ayarlanmışsa uç nokta da mining'in güvenli olduğunu bildirmelidir. Yeniden yapılandırmak için macOS/Linux'ta `python3 -m idle_miner_controller --setup`, Windows'ta `py -m idle_miner_controller --setup` kullanın. Özel yapılandırma dosyası için `--config <yol>` ekleyin.
 
 ## Modlar ve kaynak sınırları
 
@@ -84,11 +84,13 @@ macOS'ta XMRig'e pil seçeneği de iletilir; MacBook pil gücüne geçtiğinde m
 
 ## İsteğe bağlı OpenRouter özetleri
 
-`config.json` içinde `openrouter.enabled` değerini `true` yapıp bir model seçin. API anahtarı, `openrouter.api_key_env` ile belirtilen ortam değişkeninden (varsayılan: `OPENROUTER_API_KEY`) okunur; yapılandırma dosyasına yazılmaz. İstekler [OpenRouter Chat Completions API](https://openrouter.ai/docs/api/api-reference/chat/send-chat-completion-request) üzerinden gönderilir.
+İlk kurulumda [OpenRouter API anahtarını](https://openrouter.ai/settings/keys) girerek özetleri etkinleştirin veya atlamak için Enter'a basın. `OPENROUTER_API_KEY` ortam değişkeni ayarlanmışsa anahtar oradan okunur; yoksa sihirbaz anahtarı `config.json` dışında ayrı bir yerel gizli dosyaya kaydeder. macOS/Linux'ta dosya izinleri `0600` yapılır; Windows'ta klasörün izinlerini devralır. İstekler [OpenRouter Chat Completions API](https://openrouter.ai/docs/api/api-reference/chat/send-chat-completion-request) üzerinden gönderilir.
+
+Varsayılan model [`openrouter/free`](https://openrouter.ai/openrouter/free) olur; bu, fiyatı sıfır olan ve hız sınırı bulunan bir ücretsiz model yönlendiricisidir. Kurulumda izin verirseniz sihirbaz ücretli bir modeli yedek olarak ekleyebilir. OpenRouter modelleri sırayla dener; ücretsiz yol hata verdikten sonra isteğe yanıtı ücretli model verirse ücret yansıyabilir. Sihirbaz bu maliyet olasılığını belirtir ve açık onay ister; onay verilmezse yalnızca ücretsiz yol kullanılır. Ücretli yedek açarsanız [API anahtarınıza harcama sınırı](https://openrouter.ai/settings/keys) koyun. `openrouter.fallback_model` alanını elle de ayarlayabilirsiniz. AI özetleri isteğe bağlıdır.
 
 Mining durum değişikliklerinde küçük ve izin verilen alanlardan oluşan bir özet gönderilebilir: mod, durum, neden ve ilgili genel CPU/boşta/yoğunluk değerleri. Havuz adresi, cüzdan adresi, dosya yolları veya makine adı gönderilmez. OpenRouter kısa bir özeti log'a yazar; bu yanıt XMRig'i başlatamaz veya durduramaz. İstekler arka planda ve sınırlı sıklıkta gönderilir; API hataları miner denetimini etkilemez. Durum verilerinin OpenRouter'a ve seçilen model sağlayıcısına gitmesini istemiyorsanız özelliği kapalı bırakın. Ücretli model seçmeden önce fiyatı kontrol edin; `openrouter/free` yalnızca örnek ayardır.
 
-systemd için `OPENROUTER_API_KEY` değerini erişimi kısıtlanmış bir ortam dosyasında saklayın. Masaüstünde anahtarı denetleyiciyi çalıştıran kullanıcının ortam değişkeni olarak tanımlayın.
+systemd için sihirbazın oluşturduğu yerel gizli dosyayı kullanın veya `OPENROUTER_API_KEY` değerini erişimi kısıtlanmış bir ortam dosyasında saklayın. Masaüstünde ortam değişkenini kullanmayı tercih ederseniz denetleyiciyi çalıştıran kullanıcı için tanımlayın.
 
 ## Yapılandırma ve servis kurulumu
 
@@ -102,9 +104,11 @@ Ayarların tamamı `config.example.json` dosyasında açıklanır. Yollar mutlak
 | `server.resume_below_cpu_percent` | Yeniden başlamak için gereken düşük CPU eşiği |
 | `server.resume_after_seconds` | Yeniden başlatmadan önce gereken düşük yük süresi |
 | `server.busy_url` | İsteğe bağlı müşteri işi güvenlik sinyali uç noktası |
-| `openrouter.enabled` | İsteğe bağlı AI durum özetleri; varsayılan kapalı |
+| `openrouter.enabled` | İsteğe bağlı AI durum özetleri; yalnızca sihirbaz API anahtarı alırsa açılır |
+| `openrouter.fallback_model` | Sihirbazda açık onay verilirse ayarlanan ücretli yedek model |
+| `openrouter.api_key_file` | Yerel gizli dosya yolu; ortam değişkeni önceliklidir |
 
-Linux'ta ayrı, yetkisiz bir hesap kullanın. Örnek systemd birimi [`contrib/systemd/idle-miner-controller.service`](contrib/systemd/idle-miner-controller.service) içindedir; yolları ve log dizinini sunucunuza göre ayarlayın. `KillMode=control-group`, systemd servisi durdurduğunda XMRig'i de kapatır. Denetleyicinin root yetkisine ihtiyacı yoktur.
+Linux'ta servisi etkinleştirmeden önce sihirbazı etkileşimli olarak bir kez çalıştırın; ardından ayrı, yetkisiz bir hesap kullanın. Örnek systemd birimi [`contrib/systemd/idle-miner-controller.service`](contrib/systemd/idle-miner-controller.service) içindedir; yolları ve log dizinini sunucunuza göre ayarlayın. `KillMode=control-group`, systemd servisi durdurduğunda XMRig'i de kapatır. Denetleyicinin root yetkisine ihtiyacı yoktur.
 
 Windows'ta Görev Zamanlayıcı'yı XMRig yapılandırmasına sahip hesapla çalıştırın. Windows Job Object, miner sürecinin ömrünü denetleyici sürecine bağlar.
 
@@ -115,7 +119,7 @@ Bu depo **bir orkestrasyon katmanıdır**; miner'ın fork'u veya kopyasını iç
 | Proje / API | Denetleyicinin kullanımı |
 | --- | --- |
 | [XMRig](https://github.com/xmrig/xmrig) | Bu denetleyicinin yapılandırıp başlatıp durdurduğu harici miner süreci. Resmi XMRig sürümleri Windows, Linux ve macOS için sunulur. |
-| [OpenRouter](https://openrouter.ai/) | İsteğe bağlı durum özeti API'si; varsayılan olarak kapalıdır ve kontrol politikasının parçası değildir. |
+| [OpenRouter](https://openrouter.ai/) | İsteğe bağlı durum özeti API'si; mining kontrol politikasının parçası değildir. |
 | Windows Win32 / macOS Core Graphics / Linux X11 | Masaüstü modundaki işletim sistemi veya sistem etkinlik sinyalleri. |
 | [`xprintidle`](https://github.com/g0hl1n/xprintidle) | Linux masaüstünde X11 boşta süresini okur. |
 
