@@ -9,6 +9,7 @@ User=idle-miner
 Group=idle-miner
 WorkingDirectory=/opt/idle-miner-controller
 ExecStart=/usr/bin/idle-miner-controller --config /etc/idle-miner-controller/config.json
+EnvironmentFile=-/etc/idle-miner-controller/secrets.env
 Restart=on-failure
 RestartSec=5
 KillMode=control-group

@@ -14,5 +14,11 @@
     "resume_after_seconds": 180,
     "busy_url": null,
     "busy_url_timeout_seconds": 1.0
+  },
+  "openrouter": {
+    "enabled": false,
+    "model": "openrouter/free",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "min_interval_seconds": 600
   }
 }

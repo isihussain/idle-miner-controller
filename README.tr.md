@@ -6,7 +6,7 @@ XMRig'i yalnızca makine boşta olduğunda çalıştıran, açık kaynaklı bir 
 - Linux X11 masaüstünde `xprintidle` ile giriş etkinliğini izler.
 - Ubuntu/Debian sunucuda CPU kullanımını ve isteğe bağlı uygulama yoğunluğu uç noktasını izler.
 
-Denetleyici yerel XMRig sürecini başlatıp durdurur. XMRig'i kurmaz, süreci gizlemez, güvenlik ayarlarını değiştirmez ve telemetri göndermez. Yalnızca size ait veya madencilik için açıkça izinli sistemlerde kullanın; etkilenen müşterilere kaynak kullanımını bildirin.
+Denetleyici yerel XMRig sürecini başlatıp durdurur. XMRig'i kurmaz, süreci gizlemez veya güvenlik ayarlarını değiştirmez. İsteğe bağlı OpenRouter özetleri açılmadığı sürece telemetri göndermez. Yalnızca size ait veya madencilik için açıkça izinli sistemlerde kullanın; etkilenen müşterilere kaynak kullanımını bildirin.
 
 ## CPU bütçesi
 
@@ -52,6 +52,14 @@ Denetleyici başlangıçta madenciliği kapalı tutar. Masaüstü modunda yalnı
 
 Uç nokta yalnızca aktif müşteri işi ve kuyruk olmadığında `true` döndürmelidir. Zaman aşımı, geçersiz JSON veya boolean alanın eksikliği halinde madencilik kapalı kalır.
 
+## İsteğe bağlı OpenRouter özetleri
+
+`config.json` içinde `openrouter.enabled` değerini `true` yapıp model seçin. API anahtarı, `openrouter.api_key_env` ile belirtilen ortam değişkeninden (varsayılan `OPENROUTER_API_KEY`) okunur. Anahtar yapılandırma dosyasına yazılmaz ve GitHub'a gönderilmez. OpenRouter istekleri arka planda ve aralıklı çalışır; anahtar eksikliği veya API hatası miner kontrolünü geciktirmez ya da değiştirmez.
+
+AI'ya yalnızca madencilik başlayıp durduğunda küçük bir durum özeti gönderilir: mod, geçiş nedeni ve ilgili CPU, idle süresi veya `safe_to_mine` boolean değeri. Havuz adresi, cüzdan, dosya yolu ve makine adı gönderilmez. AI kısa bir durumu log'a yazar; madenciliği başlatma/durdurma kararında kullanılmaz. Özellik açıkken bu özet OpenRouter'a, seçilen model sağlayıcısına yönlendirilmek üzere gönderilir. Telemetri göndermek istemiyorsanız `enabled` değerini kapalı bırakın. Ücretli model seçmeden önce fiyatı kontrol edin; `openrouter/free` yalnızca örnek model ayarıdır.
+
+systemd kullanırken `OPENROUTER_API_KEY=...` değerini `/etc/idle-miner-controller/secrets.env` içine koyup dosya erişimini yöneticiyle sınırlayın. Örnek servis dosyası bu ortam dosyasını yükler. Masaüstünde ortam değişkenini denetleyiciyi çalıştıran kullanıcı için ayarlayın.
+
 ## Yapılandırma
 
 Ayrıntılar için `config.example.json` dosyasına bakın. Yollar mutlak olabilir veya yapılandırma dosyasına göre çözümlenir.
@@ -62,6 +70,9 @@ Ayrıntılar için `config.example.json` dosyasına bakın. Yollar mutlak olabil
 - `server.resume_below_cpu_percent`: yeniden başlamadan önce aşılması gereken daha düşük eşik.
 - `server.resume_after_seconds`: sunucunun boşta kalması gereken süre.
 - `server.busy_url`: isteğe bağlı yerel müşteri işi sinyali.
+- `openrouter.enabled`: isteğe bağlı AI durum özetlerini açar; varsayılan kapalıdır.
+- `openrouter.model`: OpenRouter model adı.
+- `openrouter.min_interval_seconds`: AI istekleri arasındaki en kısa süre.
 
 ## Servis olarak çalıştırma
 

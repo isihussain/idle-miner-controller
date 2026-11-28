@@ -6,7 +6,7 @@ A small, opt-in controller for running XMRig only when a machine is idle. It sup
 - Linux X11 desktop activity detection via `xprintidle`.
 - Linux server mode: CPU load and an optional application-provided demand endpoint control mining.
 
-The controller starts and stops a local XMRig process. It does not install XMRig, hide the process, change security settings, or send telemetry. Use it only on systems you own or are explicitly authorized to use for mining, and disclose the resource use to affected customers.
+The controller starts and stops a local XMRig process. It does not install XMRig, hide the process, or change security settings. It sends no telemetry unless the optional OpenRouter summaries are enabled. Use it only on systems you own or are explicitly authorized to use for mining, and disclose the resource use to affected customers.
 
 ## CPU budget
 
@@ -52,6 +52,16 @@ If `busy_url` is omitted, the controller uses CPU load alone. CPU load cannot pr
 
 Return `true` only when there are no active customer jobs or queued requests. Keep this endpoint on loopback or another trusted interface. If it times out, returns invalid JSON, or omits the boolean field, mining remains stopped.
 
+## Optional OpenRouter summaries
+
+Set `openrouter.enabled` to `true` and choose a model in `config.json`. The controller reads the key from the environment variable named by `openrouter.api_key_env` (default `OPENROUTER_API_KEY`). The key is never stored in controller config or sent to GitHub. OpenRouter calls are asynchronous and rate-limited; a missing key or API failure cannot delay or change miner control.
+
+Requests use OpenRouter's [Chat Completions API](https://openrouter.ai/docs/api/api-reference/chat/send-chat-completion-request).
+
+The AI receives a small status snapshot only when mining starts or stops: mode, state-change reason, and the relevant coarse CPU, idle-time, or safe-to-mine boolean. It does not receive pool URLs, wallet addresses, file paths, or host names. The model can write a short status note to the log, but its response is never used to start or stop mining. When enabled, this snapshot is sent to OpenRouter and routed to the selected model/provider. Keep `enabled` false if you do not want to send telemetry. Check model pricing before selecting a paid model; `openrouter/free` is only the example model setting.
+
+For systemd, put `OPENROUTER_API_KEY=...` in `/etc/idle-miner-controller/secrets.env` and restrict that file to the service administrator. The provided unit loads it as an environment file. For desktop use, set the environment variable in the account that runs the controller.
+
 ## Configuration
 
 See `config.example.json`. Paths may be absolute or relative to the config file. Important settings:
@@ -62,6 +72,9 @@ See `config.example.json`. Paths may be absolute or relative to the config file.
 - `server.resume_below_cpu_percent`: require CPU to fall below this lower threshold before resuming.
 - `server.resume_after_seconds`: how long the server must remain idle before resuming.
 - `server.busy_url`: optional local customer-work signal endpoint.
+- `openrouter.enabled`: enables optional, rate-limited status summaries; disabled by default.
+- `openrouter.model`: OpenRouter model slug.
+- `openrouter.min_interval_seconds`: minimum delay between AI requests.
 
 ## Running as a service
 

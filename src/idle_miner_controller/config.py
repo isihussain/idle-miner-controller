@@ -21,6 +21,10 @@ class Config:
     resume_after_seconds: float
     busy_url: str | None
     busy_url_timeout_seconds: float
+    openrouter_enabled: bool
+    openrouter_model: str
+    openrouter_api_key_env: str
+    openrouter_min_interval_seconds: float
 
 
 def _path(value: str, base: Path) -> Path:
@@ -41,8 +45,9 @@ def load_config(path: Path) -> Config:
 
     xmrig = raw.get("xmrig", {})
     server = raw.get("server", {})
-    if not isinstance(xmrig, dict) or not isinstance(server, dict):
-        raise ValueError("'xmrig' and 'server' settings must be JSON objects")
+    openrouter = raw.get("openrouter", {})
+    if not all(isinstance(section, dict) for section in (xmrig, server, openrouter)):
+        raise ValueError("'xmrig', 'server', and 'openrouter' settings must be JSON objects")
 
     mode = str(raw.get("mode", "desktop")).lower()
     if mode not in {"desktop", "server"}:
@@ -86,6 +91,19 @@ def load_config(path: Path) -> Config:
     if timeout <= 0:
         raise ValueError("'server.busy_url_timeout_seconds' must be positive")
 
+    openrouter_enabled = openrouter.get("enabled", False)
+    if not isinstance(openrouter_enabled, bool):
+        raise ValueError("'openrouter.enabled' must be true or false")
+    openrouter_model = openrouter.get("model", "openrouter/free")
+    if not isinstance(openrouter_model, str) or (openrouter_enabled and not openrouter_model.strip()):
+        raise ValueError("Set 'openrouter.model' when OpenRouter is enabled")
+    api_key_env = openrouter.get("api_key_env", "OPENROUTER_API_KEY")
+    if not isinstance(api_key_env, str) or not api_key_env.strip():
+        raise ValueError("'openrouter.api_key_env' must be a non-empty environment variable name")
+    min_interval = float(openrouter.get("min_interval_seconds", 600))
+    if min_interval < 60:
+        raise ValueError("'openrouter.min_interval_seconds' must be at least 60")
+
     base = config_path.parent
     return Config(
         mode=mode,
@@ -100,4 +118,8 @@ def load_config(path: Path) -> Config:
         resume_after_seconds=resume_after,
         busy_url=busy_url,
         busy_url_timeout_seconds=timeout,
+        openrouter_enabled=openrouter_enabled,
+        openrouter_model=openrouter_model,
+        openrouter_api_key_env=api_key_env,
+        openrouter_min_interval_seconds=min_interval,
     )

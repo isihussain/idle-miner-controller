@@ -13,6 +13,7 @@ from .config import Config, load_config
 from .cpu import CpuSampler
 from .demand import safe_to_mine
 from .miner import MinerProcess
+from .openrouter import OpenRouterAdvisor
 from .policy import ServerPolicy
 
 
@@ -29,6 +30,12 @@ def _parser() -> argparse.ArgumentParser:
 def run(config: Config) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     miner = MinerProcess(config)
+    advisor = OpenRouterAdvisor(
+        config.openrouter_enabled,
+        config.openrouter_model,
+        config.openrouter_api_key_env,
+        config.openrouter_min_interval_seconds,
+    )
     stopping = False
 
     def request_stop(_signum, _frame):
@@ -54,25 +61,39 @@ def run(config: Config) -> int:
         while not stopping:
             now = time.monotonic()
             target = False
+            cpu_percent: float | None = None
+            idle_for: float | None = None
+            safe_signal: bool | None = None
+            reason = "idle_condition_not_met"
             try:
                 if config.mode == "desktop":
                     idle_for = idle_seconds()
                     if idle_for >= config.idle_after_seconds:
                         desktop_mining = True
+                        reason = "desktop_idle_timeout_reached"
                     else:
                         desktop_mining = False
+                        reason = "desktop_input_recent"
                     target = desktop_mining
                     if target != last_target:
                         LOG.info("Desktop input idle for %.1fs; mining %s", idle_for, "enabled" if target else "paused")
                 else:
                     cpu_percent = cpu_sampler.sample_percent()
-                    safe_signal: bool | None = None
                     if config.busy_url:
                         safe_signal = safe_to_mine(config.busy_url, config.busy_url_timeout_seconds)
                     target = server_policy.update(cpu_percent, safe_signal, now)
                     if cpu_percent is None:
+                        reason = "waiting_for_cpu_sample"
                         LOG.info("Waiting for the first CPU sample; mining remains paused")
-                    elif target != last_target:
+                    elif safe_signal is False:
+                        reason = "demand_signal_busy_or_unavailable"
+                    elif target:
+                        reason = "server_idle_window_reached"
+                    elif cpu_percent >= config.pause_above_cpu_percent:
+                        reason = "cpu_above_pause_threshold"
+                    else:
+                        reason = "server_not_idle_long_enough"
+                    if cpu_percent is not None and target != last_target:
                         LOG.info("CPU %.1f%%; mining %s", cpu_percent, "enabled" if target else "paused")
 
                 if target:
@@ -82,10 +103,31 @@ def run(config: Config) -> int:
                 else:
                     if miner.is_running():
                         miner.stop()
-                last_target = target
+                actual_mining = miner.is_running()
+                if actual_mining != last_target:
+                    advisor.submit(
+                        {
+                            "mode": config.mode,
+                            "miner_active": actual_mining,
+                            "reason": reason,
+                            "cpu_percent": round(cpu_percent, 1) if cpu_percent is not None else None,
+                            "desktop_idle_seconds": round(idle_for, 1) if idle_for is not None else None,
+                            "safe_to_mine_signal": safe_signal,
+                        }
+                    )
+                last_target = actual_mining
             except (ActivityUnavailable, OSError, RuntimeError, ValueError) as exc:
                 LOG.error("Idle check or miner control failed; mining will be stopped: %s", exc)
+                was_active = last_target or miner.is_running()
                 miner.stop()
+                if was_active:
+                    advisor.submit(
+                        {
+                            "mode": config.mode,
+                            "miner_active": False,
+                            "reason": "safety_check_or_control_error",
+                        }
+                    )
                 desktop_mining = False
                 server_policy.reset()
                 last_target = False
