@@ -113,7 +113,9 @@ class OpenRouterAdvisor:
                 },
                 {"role": "user", "content": json.dumps(snapshot, separators=(",", ":"))},
             ],
-            "max_tokens": 96,
+            # Free router responses may use some completion tokens for internal
+            # reasoning before returning the short user-facing summary.
+            "max_tokens": 256,
             "temperature": 0.2,
             "stream": False,
         }
@@ -136,9 +138,20 @@ class OpenRouterAdvisor:
         try:
             with urlopen(request, timeout=15) as response:
                 result = json.loads(response.read().decode("utf-8"))
-            content = result["choices"][0]["message"]["content"]
+            message = result["choices"][0]["message"]
+            content = message.get("content")
+            if isinstance(content, list):
+                content = "".join(
+                    part.get("text", "")
+                    for part in content
+                    if isinstance(part, dict) and part.get("type") == "text"
+                )
             if not isinstance(content, str) or not content.strip():
-                raise ValueError("OpenRouter returned an empty summary")
+                LOG.warning(
+                    "OpenRouter returned no text summary (model %s)",
+                    result.get("model", self._model),
+                )
+                return
             summary = " ".join(content.split())[:500]
             LOG.info("OpenRouter status summary (model %s): %s", result.get("model", self._model), summary)
         except HTTPError as exc:
