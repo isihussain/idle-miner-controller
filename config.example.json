@@ -1,0 +1,18 @@
+{
+  "mode": "desktop",
+  "xmrig": {
+    "executable": "./xmrig",
+    "config": "./xmrig-config.json",
+    "log": "./idle-miner-controller.log"
+  },
+  "poll_interval_seconds": 0.5,
+  "idle_after_seconds": 120,
+  "cpu_threads_hint_percent": 15,
+  "server": {
+    "pause_above_cpu_percent": 70,
+    "resume_below_cpu_percent": 35,
+    "resume_after_seconds": 180,
+    "busy_url": null,
+    "busy_url_timeout_seconds": 1.0
+  }
+}

@@ -1,0 +1,24 @@
+[Unit]
+Description=Idle-aware XMRig controller
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=idle-miner
+Group=idle-miner
+WorkingDirectory=/opt/idle-miner-controller
+ExecStart=/usr/bin/idle-miner-controller --config /etc/idle-miner-controller/config.json
+Restart=on-failure
+RestartSec=5
+KillMode=control-group
+LogsDirectory=idle-miner-controller
+LogsDirectoryMode=0750
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/log/idle-miner-controller
+
+[Install]
+WantedBy=multi-user.target

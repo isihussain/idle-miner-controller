@@ -1,0 +1,19 @@
+{
+  "autosave": false,
+  "cpu": {
+    "enabled": true,
+    "yield": true,
+    "max-threads-hint": 15
+  },
+  "pools": [
+    {
+      "url": "pool.example.org:3333",
+      "user": "YOUR_WALLET_ADDRESS",
+      "pass": "x",
+      "keepalive": true,
+      "tls": true
+    }
+  ],
+  "print-time": 60,
+  "donate-level": 1
+}

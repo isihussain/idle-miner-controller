@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "idle-miner-controller"
+version = "0.1.0"
+description = "Opt-in idle-aware process controller for XMRig"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Idle Miner Controller contributors" }]
+dependencies = []
+
+[project.scripts]
+idle-miner-controller = "idle_miner_controller.__main__:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
