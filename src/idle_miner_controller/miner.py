@@ -97,6 +97,9 @@ class MinerProcess:
             try:
                 if sys.platform == "win32":
                     process.send_signal(signal.CTRL_BREAK_EVENT)
+                elif sys.platform == "darwin":
+                    # The tested XMRig ARM64 build faults while handling shutdown signals.
+                    process.kill()
                 else:
                     process.terminate()
                 process.wait(timeout=5)
