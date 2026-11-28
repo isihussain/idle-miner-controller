@@ -3,6 +3,7 @@
 A small, opt-in controller for running XMRig only when a machine is idle. It supports:
 
 - Windows desktop activity detection: keyboard or mouse input stops mining; mining resumes after a configurable idle period.
+- macOS desktop mode uses Quartz to monitor keyboard, mouse, and tablet input; new input pauses mining.
 - Linux X11 desktop activity detection via `xprintidle`.
 - Linux server mode: CPU load and an optional application-provided demand endpoint control mining.
 
@@ -10,12 +11,13 @@ The controller starts and stops a local XMRig process. It does not install XMRig
 
 ## CPU budget
 
-The default `15` is passed to XMRig as `--cpu-max-threads-hint=15`. This is a hint for automatic thread selection, not a hard CPU quota. Depending on the number and type of CPU cores and the XMRig configuration, actual CPU use may differ. To use the hint, keep explicit per-algorithm thread profiles out of the XMRig config. The controller also asks XMRig to use its lowest process priority.
+The controller converts the percentage into a maximum thread count by multiplying it by the logical CPU count and rounding down, with a minimum of one thread. It passes that count to XMRig as `--threads=N` and also passes `--cpu-max-threads-hint`. For example, 15% on an 8-thread machine is one thread (about 12.5%). Thread counts are discrete, so this is not an OS-enforced CPU quota. The controller also asks XMRig to use its lowest process priority. On macOS, XMRig pauses when a MacBook switches to battery power.
 
 ## Requirements
 
 - Python 3.10 or newer; no Python packages are required.
 - An XMRig binary and a valid XMRig config containing your own pool and wallet settings.
+- macOS desktop mode uses the built-in Core Graphics/Quartz API and needs no extra Python package.
 - Linux desktop mode: X11 and `xprintidle`. Headless Ubuntu/Debian servers should use `server` mode. Generic Wayland idle detection is not implemented.
 
 ## Setup
@@ -38,7 +40,7 @@ The controller starts with mining disabled. In desktop mode, it starts XMRig onl
 
 ### Desktop
 
-Set `mode` to `desktop`. Windows uses the operating system's last-input timer. Linux uses `xprintidle` in the current X11 session. New input pauses mining on the next poll; `idle_after_seconds` prevents rapid start/stop cycles.
+Set `mode` to `desktop`. Windows uses the operating system's last-input timer; macOS reads Quartz input time; Linux uses `xprintidle` in the current X11 session. New input pauses mining on the next poll; `idle_after_seconds` prevents rapid start/stop cycles.
 
 ### Linux server
 
@@ -67,7 +69,7 @@ For systemd, put `OPENROUTER_API_KEY=...` in `/etc/idle-miner-controller/secrets
 See `config.example.json`. Paths may be absolute or relative to the config file. Important settings:
 
 - `idle_after_seconds`: how long desktop input must be idle before mining starts.
-- `cpu_threads_hint_percent`: XMRig automatic thread hint, not a hard CPU limit.
+- `cpu_threads_hint_percent`: maximum XMRig thread percentage calculated from the logical CPU count; thread rounding means it is not a hard CPU quota.
 - `server.pause_above_cpu_percent`: immediately stop mining above this CPU usage.
 - `server.resume_below_cpu_percent`: require CPU to fall below this lower threshold before resuming.
 - `server.resume_after_seconds`: how long the server must remain idle before resuming.
@@ -84,9 +86,9 @@ For Windows, configure Task Scheduler to run the controller at startup under the
 
 ## Limitations
 
-- Desktop input detection is implemented for Windows and Linux X11. Wayland and macOS are not currently supported.
+- Desktop input detection is implemented for Windows, macOS, and Linux X11. Wayland is not currently supported.
 - Server mode uses CPU utilization plus the optional demand endpoint; it does not inspect application internals by itself.
-- The 15% XMRig setting is approximate. For a strict CPU quota, use an OS-level quota configured for your deployment.
+- The 15% setting is converted to a thread count (one thread on an 8-thread CPU). For a strict CPU quota, use an OS-level quota configured for your deployment.
 
 ## License
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ctypes
 import logging
+import os
 import signal
 import subprocess
 import sys
@@ -44,14 +45,19 @@ class MinerProcess:
         self.config.log_path.parent.mkdir(parents=True, exist_ok=True)
         try:
             self._log_file = self.config.log_path.open("ab")
+            logical_cpus = os.cpu_count() or 1
+            thread_limit = max(1, logical_cpus * self.config.cpu_threads_hint_percent // 100)
             args = [
                 str(self.config.xmrig_executable),
                 "--config",
                 str(self.config.xmrig_config),
+                f"--threads={thread_limit}",
                 f"--cpu-max-threads-hint={self.config.cpu_threads_hint_percent}",
                 "--cpu-priority=0",
                 "--no-color",
             ]
+            if sys.platform == "darwin":
+                args.append("--pause-on-battery")
             flags = 0
             if sys.platform == "win32":
                 flags = subprocess.CREATE_NEW_PROCESS_GROUP
@@ -74,7 +80,12 @@ class MinerProcess:
             self._close_job()
             self._close_log()
             raise
-        LOG.info("Started XMRig (pid=%s)", self.process.pid)
+        LOG.info(
+            "Started XMRig (pid=%s, thread limit=%s/%s logical CPUs)",
+            self.process.pid,
+            thread_limit,
+            logical_cpus,
+        )
 
     def stop(self) -> None:
         process = self.process

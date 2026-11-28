@@ -16,7 +16,27 @@ def idle_seconds() -> float:
         return _windows_idle_seconds()
     if sys.platform.startswith("linux"):
         return _x11_idle_seconds()
-    raise ActivityUnavailable("Desktop input detection is supported on Windows and Linux/X11 only")
+    if sys.platform == "darwin":
+        return _macos_idle_seconds()
+    raise ActivityUnavailable("Desktop input detection is supported on Windows, macOS, and Linux/X11 only")
+
+
+def _macos_idle_seconds() -> float:
+    """Return seconds since the last keyboard, mouse, or tablet event on macOS."""
+    try:
+        core_graphics = ctypes.CDLL(
+            "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics"
+        )
+        seconds_since_event = core_graphics.CGEventSourceSecondsSinceLastEventType
+        seconds_since_event.argtypes = [ctypes.c_int, ctypes.c_uint32]
+        seconds_since_event.restype = ctypes.c_double
+        # kCGEventSourceStateCombinedSessionState and kCGAnyInputEventType.
+        idle_for = float(seconds_since_event(0, 0xFFFFFFFF))
+    except (AttributeError, OSError) as exc:
+        raise ActivityUnavailable(f"Could not read macOS input idle time: {exc}") from exc
+    if idle_for < 0:
+        raise ActivityUnavailable("macOS returned an invalid input idle time")
+    return idle_for
 
 
 def _windows_idle_seconds() -> float:
