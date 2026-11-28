@@ -58,6 +58,16 @@ Sihirbaz çalışma modunu, XMRig ikilisinin yolunu, XMR cüzdan adresini, havuz
 
 Mining başlangıçta kapalıdır. Kurulumdan sonra denetleyici, son kullanıcı girdisinden itibaren `idle_after_seconds` süresini bekler. Sunucu modunda CPU kullanımı belirlenen süre boyunca yeniden başlatma eşiğinin altında kalmalıdır; `busy_url` ayarlanmışsa uç nokta da mining'in güvenli olduğunu bildirmelidir. Yeniden yapılandırmak için macOS/Linux'ta `python3 -m idle_miner_controller --setup`, Windows'ta `py -m idle_miner_controller --setup` kullanın. Özel yapılandırma dosyası için `--config <yol>` ekleyin.
 
+## İlk kurulum ekranları
+
+Aşağıdaki görseller sihirbazın mevcut İngilizce sorularını gösterir. Cüzdan, havuz ve model değerleri örnektir; API anahtarı yazılırken ekranda görünmez.
+
+![XMRig yolu, cüzdan, havuz, TLS ve CPU sınırı için masaüstü kurulumu soruları](docs/setup-screen-desktop.png)
+
+![İsteğe bağlı müşteri işi uç noktası dahil Linux sunucu kurulumu soruları](docs/setup-screen-server.png)
+
+![Önce ücretsiz OpenRouter modeli ve açık izinle ücretli yedek kurulumu](docs/setup-screen-openrouter.png)
+
 ## Modlar ve kaynak sınırları
 
 ### Masaüstü modu

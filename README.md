@@ -58,6 +58,16 @@ The wizard asks for the mode, XMRig executable path, XMR wallet address, pool ad
 
 Mining starts disabled. After setup, the controller waits until `idle_after_seconds` has elapsed since the last input. In server mode, CPU use must stay below the resume threshold for the configured period; if a `busy_url` is set, it must also report that mining is safe. Run `python3 -m idle_miner_controller --setup` (macOS/Linux) or `py -m idle_miner_controller --setup` (Windows) to reconfigure. Add `--config <path>` to use a custom config file.
 
+## First-run setup screens
+
+These previews show the current English prompts. All wallet, pool, and model values are placeholders; the API key is hidden while typing.
+
+![Desktop setup prompts for XMRig, wallet, pool, TLS, and CPU limit](docs/setup-screen-desktop.png)
+
+![Linux server setup prompts, including the optional customer-work endpoint](docs/setup-screen-server.png)
+
+![OpenRouter setup with the free route first and an explicitly authorized paid fallback](docs/setup-screen-openrouter.png)
+
 ## Modes and resource limits
 
 ### Desktop mode

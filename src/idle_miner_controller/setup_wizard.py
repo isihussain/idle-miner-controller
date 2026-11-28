@@ -160,6 +160,7 @@ def configure(config_path: Path) -> bool:
     print("\nOpenRouter summaries are optional and never control mining.")
     print("When enabled, the free openrouter/free route is always tried first.")
     print("Create an API key at https://openrouter.ai/settings/keys; press Enter to skip.")
+    print("If entered, the key is hidden while typing and stored separately from config.json.")
     api_key = getpass.getpass("OpenRouter API key (press Enter to skip): ").strip()
     environment_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
     if api_key:
@@ -179,7 +180,7 @@ def configure(config_path: Path) -> bool:
         )
 
     if openrouter_enabled and _yes_no(
-        "Allow a paid model if the free model fails? This may incur charges; a key spending limit is recommended.",
+        "Use a paid fallback if free fails? It may incur charges; consider a key spending limit.",
         default=False,
     ):
         paid_fallback = _ask_required(
