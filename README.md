@@ -1,95 +1,138 @@
 # Idle Miner Controller
 
-A small, opt-in controller for running XMRig only when a machine is idle. It supports:
+**Let XMRig work only while your machine is idle.** This lightweight, opt-in controller pauses mining when a person returns to a desktop or when a server becomes busy.
 
-- Windows desktop activity detection: keyboard or mouse input stops mining; mining resumes after a configurable idle period.
-- macOS desktop mode uses Quartz to monitor keyboard, mouse, and tablet input; new input pauses mining.
-- Linux X11 desktop activity detection via `xprintidle`.
-- Linux server mode: CPU load and an optional application-provided demand endpoint control mining.
+[![Windows](https://img.shields.io/badge/Windows-supported-357EC7?logo=windows&logoColor=white)](#platform-support) [![Linux](https://img.shields.io/badge/Linux-supported-FCC624?logo=linux&logoColor=111111)](#platform-support) [![macOS](https://img.shields.io/badge/macOS-supported-8A8A8A?logo=apple&logoColor=white)](#platform-support) [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/) [![MIT License](https://img.shields.io/badge/License-MIT-39A675.svg)](LICENSE)
 
-The controller starts and stops a local XMRig process. It does not install XMRig, hide the process, or change security settings. It sends no telemetry unless the optional OpenRouter summaries are enabled. Use it only on systems you own or are explicitly authorized to use for mining, and disclose the resource use to affected customers.
+**Read this in:** [English](README.md) · [Русский](README.ru.md) · [Türkçe](README.tr.md)
 
-## CPU budget
+![Animated overview: idle detected, low-load mining, user returns, miner paused](docs/idle-flow.gif)
 
-The controller converts the percentage into a maximum thread count by multiplying it by the logical CPU count and rounding down, with a minimum of one thread. It passes that count to XMRig as `--threads=N` and also passes `--cpu-max-threads-hint`. For example, 15% on an 8-thread machine is one thread (about 12.5%). Thread counts are discrete, so this is not an OS-enforced CPU quota. The controller also asks XMRig to use its lowest process priority. On macOS, XMRig pauses when a MacBook switches to battery power.
+## Platform support
+
+| Operating system | Desktop activity mode | Headless server mode |
+| --- | --- | --- |
+| **Windows** | Supported — keyboard/mouse activity pauses XMRig | Supported — CPU load controls mining |
+| **macOS** | Supported — Quartz input monitoring; pauses on MacBook battery | CPU server mode is not implemented |
+| **Linux** | Supported on **X11** with `xprintidle`; Wayland is not implemented | Supported — CPU load and optional customer-work signal |
+
+Server mode is especially useful for Ubuntu and Debian hosts. CPU-only monitoring cannot tell whether an application has queued customer work; use the optional demand endpoint for that signal.
+
+## What it does
+
+- Starts and stops a local XMRig child process; it does not download or install the miner.
+- Waits for the configured desktop idle period, or checks server CPU/demand signals.
+- Converts the configured CPU percentage into an XMRig thread limit and requests the lowest process priority.
+- Fails closed: unavailable activity/CPU readings or an invalid demand response keep mining stopped.
+- Keeps control local. Optional OpenRouter summaries are disabled by default and never make mining decisions.
+
+This is a resource-use controller, not a profitability tool. Use it only on machines you own or are authorized to use, and make sure mining is permitted by your customer agreements and hosting provider.
 
 ## Requirements
 
-- Python 3.10 or newer; no Python packages are required.
-- An XMRig binary and a valid XMRig config containing your own pool and wallet settings.
-- macOS desktop mode uses the built-in Core Graphics/Quartz API and needs no extra Python package.
-- Linux desktop mode: X11 and `xprintidle`. Headless Ubuntu/Debian servers should use `server` mode. Generic Wayland idle detection is not implemented.
+- Python **3.10 or newer**.
+- A separately installed XMRig binary and an XMRig JSON config with your pool and wallet settings.
+- Linux desktop mode: an X11 session and `xprintidle` (for example, `sudo apt install xprintidle`). Headless Linux should use `server` mode. Wayland desktop idle detection is not available.
+- macOS desktop mode uses the built-in Core Graphics/Quartz API. No additional Python package is required.
 
-## Setup
+## Quick start
 
-1. Install XMRig from its official release or build it from source: <https://github.com/xmrig/xmrig>.
-2. Copy `xmrig-config.example.json` to `xmrig-config.json`, replace the pool and wallet placeholders, and keep the file readable only by the account that runs the controller.
-3. Copy `config.example.json` to `config.json`, then set `xmrig.executable` and `xmrig.config` to the correct paths.
-4. Install the controller, then start it in the foreground first:
+1. Get XMRig from the [official releases](https://github.com/xmrig/xmrig/releases) or build it from the [official source](https://github.com/xmrig/xmrig). This project does not bundle it.
+2. Copy `xmrig-config.example.json` to `xmrig-config.json`. Set your pool and wallet, then restrict access to this file to the account running the controller.
+3. Copy `config.example.json` to `config.json`. Set `xmrig.executable` to your XMRig binary and `xmrig.config` to the config you just created.
+4. From the repository directory, install and start the controller:
+
+   **macOS / Linux**
 
    ```sh
-   python -m pip install .
+   python3 -m pip install .
    idle-miner-controller --config config.json
    ```
 
-   On Windows, use `py -m pip install .` if needed, then run `idle-miner-controller --config config.json`.
+   **Windows**
 
-The controller starts with mining disabled. In desktop mode, it starts XMRig only after the configured idle period. In server mode, it starts only after CPU use stays below the resume threshold for the configured duration. Any read failure or invalid demand response is treated as busy.
+   ```powershell
+   py -m pip install .
+   idle-miner-controller --config config.json
+   ```
 
-## Modes
+Mining starts disabled. In desktop mode, the controller waits until `idle_after_seconds` has elapsed since the last input. In server mode, CPU use must stay below the resume threshold for the configured period; if a `busy_url` is set, it must also report that mining is safe.
 
-### Desktop
+## Modes and resource limits
 
-Set `mode` to `desktop`. Windows uses the operating system's last-input timer; macOS reads Quartz input time; Linux uses `xprintidle` in the current X11 session. New input pauses mining on the next poll; `idle_after_seconds` prevents rapid start/stop cycles.
+### Desktop mode
 
-### Linux server
+Set `"mode": "desktop"`. Windows reads the OS last-input timer; macOS reads Quartz input idle time; Linux reads X11 idle time through `xprintidle`. Keyboard or mouse activity pauses XMRig on the next poll. `idle_after_seconds` sets the quiet period before it can resume.
 
-Set `mode` to `server`. Mining pauses when CPU use reaches `pause_above_cpu_percent` or the optional `busy_url` reports active customer work. It resumes only after CPU use remains below `resume_below_cpu_percent` and the endpoint reports `safe_to_mine: true` for `resume_after_seconds`.
+### Linux server mode
 
-If `busy_url` is omitted, the controller uses CPU load alone. CPU load cannot prove that a customer application has no active requests. For accurate customer-aware control, expose a local endpoint that returns, for example:
+Set `"mode": "server"`. The controller stops mining when CPU use reaches `pause_above_cpu_percent`. It resumes only after CPU use is at or below `resume_below_cpu_percent` for `resume_after_seconds` and, if configured, a trusted demand endpoint reports no customer work.
+
+For example, the endpoint can return:
 
 ```json
 {"safe_to_mine": false}
 ```
 
-Return `true` only when there are no active customer jobs or queued requests. Keep this endpoint on loopback or another trusted interface. If it times out, returns invalid JSON, or omits the boolean field, mining remains stopped.
+Return `true` only when customer jobs and queued requests are clear. Keep this endpoint on loopback or another trusted network. A timeout, malformed response, or missing boolean keeps the miner stopped. If `busy_url` is omitted, the controller uses CPU load alone.
+
+### Understanding the 15% setting
+
+`cpu_threads_hint_percent` becomes an XMRig thread count: logical CPU count × percentage, rounded down, with a minimum of one thread. On an 8-thread machine, **15% means one thread (about 12.5%)**. Thread counts are discrete, so this is not a strict OS-enforced CPU quota. Use your operating system's CPU limits when a hard cap is required.
+
+On macOS, XMRig is also started with its battery-pause option, so it pauses when a MacBook switches to battery power.
 
 ## Optional OpenRouter summaries
 
-Set `openrouter.enabled` to `true` and choose a model in `config.json`. The controller reads the key from the environment variable named by `openrouter.api_key_env` (default `OPENROUTER_API_KEY`). The key is never stored in controller config or sent to GitHub. OpenRouter calls are asynchronous and rate-limited; a missing key or API failure cannot delay or change miner control.
+Set `openrouter.enabled` to `true` in `config.json` and choose a model. The key is read from the environment variable named by `openrouter.api_key_env` (default: `OPENROUTER_API_KEY`); it is not stored in the config file. Requests use the [OpenRouter Chat Completions API](https://openrouter.ai/docs/api/api-reference/chat/send-chat-completion-request).
 
-Requests use OpenRouter's [Chat Completions API](https://openrouter.ai/docs/api/api-reference/chat/send-chat-completion-request).
+On mining state changes, the controller may send a small, whitelisted status snapshot: mode, state, reason, and the relevant coarse CPU/idle/demand values. It never sends pool URLs, wallet addresses, file paths, or host names. OpenRouter writes a short summary to the log; the summary cannot start or stop XMRig. Requests are asynchronous and rate-limited, and API errors do not affect miner control. Leave the feature disabled if you do not want status data sent to OpenRouter and its selected model/provider. Check model pricing before choosing a paid model; `openrouter/free` is only the example setting.
 
-The AI receives a small status snapshot only when mining starts or stops: mode, state-change reason, and the relevant coarse CPU, idle-time, or safe-to-mine boolean. It does not receive pool URLs, wallet addresses, file paths, or host names. The model can write a short status note to the log, but its response is never used to start or stop mining. When enabled, this snapshot is sent to OpenRouter and routed to the selected model/provider. Keep `enabled` false if you do not want to send telemetry. Check model pricing before selecting a paid model; `openrouter/free` is only the example model setting.
+For systemd, store `OPENROUTER_API_KEY` in a restricted environment file; for desktop use, set it in the controller user's environment.
 
-For systemd, put `OPENROUTER_API_KEY=...` in `/etc/idle-miner-controller/secrets.env` and restrict that file to the service administrator. The provided unit loads it as an environment file. For desktop use, set the environment variable in the account that runs the controller.
+## Configuration and service setup
 
-## Configuration
+`config.example.json` documents the available settings. Paths can be absolute or relative to the config file. The main controls are:
 
-See `config.example.json`. Paths may be absolute or relative to the config file. Important settings:
+| Setting | Purpose |
+| --- | --- |
+| `idle_after_seconds` | Desktop quiet period before XMRig can start |
+| `cpu_threads_hint_percent` | Percentage used to calculate XMRig thread count |
+| `server.pause_above_cpu_percent` | CPU threshold that pauses mining |
+| `server.resume_below_cpu_percent` | Lower CPU threshold required before resuming |
+| `server.resume_after_seconds` | Required low-load period before resuming |
+| `server.busy_url` | Optional customer-work safety signal endpoint |
+| `openrouter.enabled` | Optional AI status summaries; off by default |
 
-- `idle_after_seconds`: how long desktop input must be idle before mining starts.
-- `cpu_threads_hint_percent`: maximum XMRig thread percentage calculated from the logical CPU count; thread rounding means it is not a hard CPU quota.
-- `server.pause_above_cpu_percent`: immediately stop mining above this CPU usage.
-- `server.resume_below_cpu_percent`: require CPU to fall below this lower threshold before resuming.
-- `server.resume_after_seconds`: how long the server must remain idle before resuming.
-- `server.busy_url`: optional local customer-work signal endpoint.
-- `openrouter.enabled`: enables optional, rate-limited status summaries; disabled by default.
-- `openrouter.model`: OpenRouter model slug.
-- `openrouter.min_interval_seconds`: minimum delay between AI requests.
+For Linux, run under a dedicated unprivileged account. An example unit is in [`contrib/systemd/idle-miner-controller.service`](contrib/systemd/idle-miner-controller.service); configure its paths and log directory for your host. `KillMode=control-group` stops XMRig when systemd stops the controller. The controller does not need root.
 
-## Running as a service
+For Windows, use Task Scheduler to run the controller under the account that owns the XMRig config. A Windows Job Object ties the miner lifetime to the controller process.
 
-For Linux, run under a dedicated unprivileged account and use systemd to restart the controller. The example unit is in `contrib/systemd/idle-miner-controller.service`; set `xmrig.log` to `/var/log/idle-miner-controller/xmrig.log` when using it. `KillMode=control-group` ensures XMRig is stopped if systemd stops the service. The controller itself does not need root. Do not run XMRig on customer capacity unless your terms, customer agreements, and hosting provider permit it.
+## Upstream projects and integrations
 
-For Windows, configure Task Scheduler to run the controller at startup under the account that owns the XMRig config. The controller attaches XMRig to a kill-on-close Windows Job Object so the miner is terminated if the controller exits.
+This repository is an **orchestration layer**, not a fork or bundled copy of the miner.
 
-## Limitations
+| Project / API | How this controller uses it |
+| --- | --- |
+| [XMRig](https://github.com/xmrig/xmrig) | External mining process, configured and started/stopped by this controller. XMRig provides official binaries for Windows, Linux, and macOS. |
+| [OpenRouter](https://openrouter.ai/) | Optional status-summary API integration; disabled by default and never part of the control policy. |
+| Windows Win32 / macOS Core Graphics / Linux X11 | Native or system-provided input-idle signals for desktop mode. |
+| [`xprintidle`](https://github.com/g0hl1n/xprintidle) | Reads X11 idle time on Linux desktops. |
 
-- Desktop input detection is implemented for Windows, macOS, and Linux X11. Wayland is not currently supported.
-- Server mode uses CPU utilization plus the optional demand endpoint; it does not inspect application internals by itself.
-- The 15% setting is converted to a thread count (one thread on an 8-thread CPU). For a strict CPU quota, use an OS-level quota configured for your deployment.
+The **MIT license in this repository applies to this controller's code**. XMRig is a separate [GPL-3.0 project](https://github.com/xmrig/xmrig/blob/master/LICENSE) with its own licensing and distribution terms. Obtain and distribute it separately in accordance with those terms.
+
+## Build from source
+
+The controller is a pure-Python package with no runtime Python dependencies:
+
+```sh
+python3 -m compileall -q src
+python3 -m pip install build
+python3 -m build
+```
+
+The wheel and source archive are written to `dist/`.
 
 ## License
 
-This controller is MIT licensed. XMRig is a separate project with its own license and distribution terms.
+This controller is released under the [MIT License](LICENSE).

@@ -1,93 +1,138 @@
 # Idle Miner Controller
 
-XMRig'i yalnızca makine boşta olduğunda çalıştıran, açık kaynaklı bir kontrol servisi.
+**XMRig yalnızca makineniz boşta olduğunda çalışsın.** Bu isteğe bağlı ve hafif denetleyici, masaüstünde kullanıcı etkinliği başlayınca veya sunucu yoğunlaşınca madenciliği duraklatır.
 
-- Windows masaüstünde klavye veya fare etkinliği madenciliği durdurur; belirlenen süre boyunca giriş olmazsa yeniden başlatır.
-- macOS masaüstünde Quartz, klavye/fare/tablet girişinden beri geçen süreyi izler; yeni giriş madenciliği durdurur.
-- Linux X11 masaüstünde `xprintidle` ile giriş etkinliğini izler.
-- Ubuntu/Debian sunucuda CPU kullanımını ve isteğe bağlı uygulama yoğunluğu uç noktasını izler.
+[![Windows](https://img.shields.io/badge/Windows-destekleniyor-357EC7?logo=windows&logoColor=white)](#platform-desteği) [![Linux](https://img.shields.io/badge/Linux-destekleniyor-FCC624?logo=linux&logoColor=111111)](#platform-desteği) [![macOS](https://img.shields.io/badge/macOS-destekleniyor-8A8A8A?logo=apple&logoColor=white)](#platform-desteği) [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/) [![MIT Lisansı](https://img.shields.io/badge/Lisans-MIT-39A675.svg)](LICENSE)
 
-Denetleyici yerel XMRig sürecini başlatıp durdurur. XMRig'i kurmaz, süreci gizlemez veya güvenlik ayarlarını değiştirmez. İsteğe bağlı OpenRouter özetleri açılmadığı sürece telemetri göndermez. Yalnızca size ait veya madencilik için açıkça izinli sistemlerde kullanın; etkilenen müşterilere kaynak kullanımını bildirin.
+**Diller:** [English](README.md) · [Русский](README.ru.md) · [Türkçe](README.tr.md)
 
-## CPU bütçesi
+![Animasyonlu genel bakış: boşta, düşük yükte mining, kullanıcı geri döner, miner duraklatılır](docs/idle-flow.gif)
 
-Denetleyici, yüzdeyi mantıksal işlemci sayısına uygulayıp aşağı yuvarlayarak en az bir thread belirler ve XMRig'e `--threads=N` ile sınırlar; ayrıca `--cpu-max-threads-hint` iletir. Örneğin 8 mantıksal işlemcide `%15`, 1 thread (yaklaşık `%12,5`) olur. Thread sayısı kesikli olduğu için yüzde tam tutmayabilir; bu bir işletim sistemi CPU kotası değildir. Denetleyici en düşük işlem önceliğini kullanır. macOS'ta XMRig, MacBook pille çalışırken mining'i duraklatır.
+## Platform desteği
+
+| İşletim sistemi | Masaüstü etkinlik modu | Ekransız sunucu modu |
+| --- | --- | --- |
+| **Windows** | Desteklenir — klavye/fare etkinliği XMRig'i duraklatır | Desteklenir — CPU yükü mining'i kontrol eder |
+| **macOS** | Desteklenir — Quartz girişleri izler; MacBook pildeyken duraklatır | CPU tabanlı sunucu modu uygulanmadı |
+| **Linux** | **X11** ve `xprintidle` ile desteklenir; Wayland uygulanmadı | Desteklenir — CPU yükü ve isteğe bağlı müşteri işi sinyali |
+
+Sunucu modu özellikle Ubuntu ve Debian makineleri için uygundur. Yalnızca CPU kullanımını izlemek, uygulama kuyruğunda müşteri işi olup olmadığını göstermez; bunun için isteğe bağlı yoğunluk uç noktasını kullanın.
+
+## Neler yapar?
+
+- Yerel bir XMRig alt sürecini başlatıp durdurur; miner'ı indirmez veya kurmaz.
+- Masaüstünde belirlenen boşta süresini bekler; sunucuda CPU ve isteğe bağlı iş sinyallerini izler.
+- Ayarlanan CPU yüzdesini XMRig thread sınırına çevirir ve en düşük süreç önceliğini ister.
+- Güvenli şekilde kapalı kalır: etkinlik/CPU ölçümü alınamazsa veya yoğunluk yanıtı geçersizse mining başlamaz.
+- Denetimi yerel tutar. İsteğe bağlı OpenRouter özetleri varsayılan olarak kapalıdır ve mining kararlarını vermez.
+
+Bu yazılım kaynak kullanımını kontrol eder; kârlılık aracı değildir. Yalnızca size ait veya kullanma izniniz olan makinelerde çalıştırın. Müşteri sözleşmelerinizin ve barındırma sağlayıcınızın mining'e izin verdiğinden emin olun.
 
 ## Gereksinimler
 
-- Python 3.10 veya üstü; ek Python paketi gerekmez.
-- Resmi XMRig ikilisi ve kendi havuz/cüzdan ayarlarınızı içeren geçerli bir XMRig yapılandırması.
+- Python **3.10 veya üzeri**.
+- Ayrı olarak kurulmuş bir XMRig ikilisi ve havuz/cüzdan ayarlarınızı içeren XMRig JSON yapılandırması.
+- Linux masaüstü modu: X11 oturumu ve `xprintidle` (örneğin `sudo apt install xprintidle`). Ekransız Linux için `server` modunu kullanın. Wayland masaüstünde boşta süresi algılanmaz.
 - macOS masaüstü modu yerleşik Core Graphics/Quartz API'sini kullanır; ek Python paketi gerekmez.
-- Linux masaüstü modu için X11 ve `xprintidle`. Başsız Ubuntu/Debian sunucularda `server` modu kullanılmalıdır. Wayland için genel idle algılama desteği yoktur.
 
-## Kurulum
+## Hızlı başlangıç
 
-1. XMRig'i resmi sürümden kurun veya kaynak koddan derleyin: <https://github.com/xmrig/xmrig>.
-2. `xmrig-config.example.json` dosyasını `xmrig-config.json` olarak kopyalayın; havuz ve cüzdan yer tutucularını değiştirin. Dosyayı yalnızca denetleyiciyi çalıştıran kullanıcı okuyabilsin.
-3. `config.example.json` dosyasını `config.json` olarak kopyalayıp `xmrig.executable` ve `xmrig.config` yollarını ayarlayın.
-4. Denetleyiciyi kurup önce terminalden çalıştırın:
+1. XMRig'i [resmi sürümlerden](https://github.com/xmrig/xmrig/releases) indirin veya [resmi kaynak kodundan](https://github.com/xmrig/xmrig) derleyin. Bu proje XMRig'i içermez.
+2. `xmrig-config.example.json` dosyasını `xmrig-config.json` olarak kopyalayın. Havuz ve cüzdan bilgilerinizi girin; dosyaya yalnızca denetleyiciyi çalıştıran kullanıcı erişebilsin.
+3. `config.example.json` dosyasını `config.json` olarak kopyalayın. `xmrig.executable` alanına miner ikilisinin, `xmrig.config` alanına kendi yapılandırmanızın yolunu yazın.
+4. Depo dizininde denetleyiciyi kurup başlatın:
+
+   **macOS / Linux**
 
    ```sh
-   python -m pip install .
+   python3 -m pip install .
    idle-miner-controller --config config.json
    ```
 
-Windows'ta gerekirse `python` yerine `py` kullanın.
+   **Windows**
 
-Denetleyici başlangıçta madenciliği kapalı tutar. Masaüstü modunda yalnızca belirlenen idle süresinden sonra XMRig'i başlatır. Sunucu modunda CPU kullanımı belirlenen süreden fazla düşük kalmadan başlatmaz. Ölçüm veya yoğunluk yanıtı alınamazsa sunucuyu meşgul kabul eder.
+   ```powershell
+   py -m pip install .
+   idle-miner-controller --config config.json
+   ```
 
-## Modlar
+Başlangıçta mining kapalıdır. Masaüstü modunda son kullanıcı girdisinden sonra `idle_after_seconds` kadar bekler. Sunucu modunda CPU kullanımı yeniden başlatma eşiğinin altında belirtilen süre boyunca kalmalıdır; `busy_url` ayarlanmışsa uç nokta da mining'in güvenli olduğunu bildirmelidir.
 
-### Masaüstü
+## Modlar ve kaynak sınırları
 
-`mode` değerini `desktop` yapın. Windows işletim sisteminin son giriş zamanını, macOS Quartz giriş zamanını, Linux ise mevcut X11 oturumunda `xprintidle` komutunu kullanır. Yeni giriş sonraki kontrolde madenciliği durdurur; `idle_after_seconds` ayarı sürekli aç/kapat döngüsünü önler.
+### Masaüstü modu
 
-### Linux sunucu
+`"mode": "desktop"` olarak ayarlayın. Windows işletim sisteminin son giriş zamanını, macOS Quartz giriş boşta süresini, Linux ise `xprintidle` üzerinden X11 boşta süresini okur. Klavye veya fare etkinliği, sonraki kontrolde XMRig'i duraklatır. Yeniden başlamadan önce beklenecek süreyi `idle_after_seconds` belirler.
 
-`mode` değerini `server` yapın. CPU kullanımı `pause_above_cpu_percent` değerine ulaşırsa veya isteğe bağlı `busy_url` aktif müşteri işi bildirirse madencilik durur. CPU kullanımı `resume_below_cpu_percent` altına inip uç nokta `safe_to_mine: true` bildirdikten sonra `resume_after_seconds` boyunca bekleyince yeniden başlar.
+### Linux sunucu modu
 
-`busy_url` verilmezse yalnızca CPU kullanımı değerlendirilir. CPU ölçümü, müşteri uygulamasında aktif istek olmadığını kanıtlamaz. Müşteri işlerine duyarlı kontrol için uygulamanızın yerel bir uç noktada aşağıdaki gibi yanıt vermesini sağlayın:
+`"mode": "server"` olarak ayarlayın. CPU kullanımı `pause_above_cpu_percent` değerine ulaştığında mining durur. CPU kullanımı `resume_below_cpu_percent` değerinde veya altında `resume_after_seconds` boyunca kalmalı; yapılandırılmışsa güvenilir yoğunluk uç noktası da müşteri işi olmadığını bildirmelidir.
+
+Uç nokta örneğin şu yanıtı döndürebilir:
 
 ```json
 {"safe_to_mine": false}
 ```
 
-Uç nokta yalnızca aktif müşteri işi ve kuyruk olmadığında `true` döndürmelidir. Zaman aşımı, geçersiz JSON veya boolean alanın eksikliği halinde madencilik kapalı kalır.
+Yalnızca müşteri işleri ve kuyrukta bekleyen istekler tamamlandığında `true` döndürün. Uç noktayı yalnızca yerel makineden veya güvenilir bir ağdan erişilebilir tutun. Zaman aşımı, bozuk yanıt ya da boolean alanın eksikliği miner'ı durdurur. `busy_url` verilmezse yalnızca CPU yükü değerlendirilir.
+
+### `%15` ayarı ne anlama geliyor?
+
+`cpu_threads_hint_percent`, mantıksal işlemci sayısı × yüzde hesabıyla XMRig thread sayısına dönüştürülür; sonuç aşağı yuvarlanır ve en az bir thread olur. 8 thread'li bir makinede **%15, bir thread (yaklaşık %12,5)** demektir. Thread sayısı kesikli olduğundan bu, işletim sistemi tarafından uygulanan kesin bir CPU kotası değildir. Kesin sınır gerekiyorsa işletim sisteminizin CPU limitlerini kullanın.
+
+macOS'ta XMRig'e pil seçeneği de iletilir; MacBook pil gücüne geçtiğinde mining duraklatılır.
 
 ## İsteğe bağlı OpenRouter özetleri
 
-`config.json` içinde `openrouter.enabled` değerini `true` yapıp model seçin. API anahtarı, `openrouter.api_key_env` ile belirtilen ortam değişkeninden (varsayılan `OPENROUTER_API_KEY`) okunur. Anahtar yapılandırma dosyasına yazılmaz ve GitHub'a gönderilmez. OpenRouter istekleri arka planda ve aralıklı çalışır; anahtar eksikliği veya API hatası miner kontrolünü geciktirmez ya da değiştirmez.
+`config.json` içinde `openrouter.enabled` değerini `true` yapıp bir model seçin. API anahtarı, `openrouter.api_key_env` ile belirtilen ortam değişkeninden (varsayılan: `OPENROUTER_API_KEY`) okunur; yapılandırma dosyasına yazılmaz. İstekler [OpenRouter Chat Completions API](https://openrouter.ai/docs/api/api-reference/chat/send-chat-completion-request) üzerinden gönderilir.
 
-AI'ya yalnızca madencilik başlayıp durduğunda küçük bir durum özeti gönderilir: mod, geçiş nedeni ve ilgili CPU, idle süresi veya `safe_to_mine` boolean değeri. Havuz adresi, cüzdan, dosya yolu ve makine adı gönderilmez. AI kısa bir durumu log'a yazar; madenciliği başlatma/durdurma kararında kullanılmaz. Özellik açıkken bu özet OpenRouter'a, seçilen model sağlayıcısına yönlendirilmek üzere gönderilir. Telemetri göndermek istemiyorsanız `enabled` değerini kapalı bırakın. Ücretli model seçmeden önce fiyatı kontrol edin; `openrouter/free` yalnızca örnek model ayarıdır.
+Mining durum değişikliklerinde küçük ve izin verilen alanlardan oluşan bir özet gönderilebilir: mod, durum, neden ve ilgili genel CPU/boşta/yoğunluk değerleri. Havuz adresi, cüzdan adresi, dosya yolları veya makine adı gönderilmez. OpenRouter kısa bir özeti log'a yazar; bu yanıt XMRig'i başlatamaz veya durduramaz. İstekler arka planda ve sınırlı sıklıkta gönderilir; API hataları miner denetimini etkilemez. Durum verilerinin OpenRouter'a ve seçilen model sağlayıcısına gitmesini istemiyorsanız özelliği kapalı bırakın. Ücretli model seçmeden önce fiyatı kontrol edin; `openrouter/free` yalnızca örnek ayardır.
 
-systemd kullanırken `OPENROUTER_API_KEY=...` değerini `/etc/idle-miner-controller/secrets.env` içine koyup dosya erişimini yöneticiyle sınırlayın. Örnek servis dosyası bu ortam dosyasını yükler. Masaüstünde ortam değişkenini denetleyiciyi çalıştıran kullanıcı için ayarlayın.
+systemd için `OPENROUTER_API_KEY` değerini erişimi kısıtlanmış bir ortam dosyasında saklayın. Masaüstünde anahtarı denetleyiciyi çalıştıran kullanıcının ortam değişkeni olarak tanımlayın.
 
-## Yapılandırma
+## Yapılandırma ve servis kurulumu
 
-Ayrıntılar için `config.example.json` dosyasına bakın. Yollar mutlak olabilir veya yapılandırma dosyasına göre çözümlenir.
+Ayarların tamamı `config.example.json` dosyasında açıklanır. Yollar mutlak olabilir veya yapılandırma dosyasının konumuna göre çözümlenir. Temel ayarlar:
 
-- `idle_after_seconds`: masaüstünde madenciliğin başlaması için beklenecek girişsiz süre.
-- `cpu_threads_hint_percent`: mantıksal işlemci sayısına göre hesaplanan maksimum XMRig thread yüzdesi; thread başına yuvarlama nedeniyle kesin CPU kotası değildir.
-- `server.pause_above_cpu_percent`: bu CPU kullanımının üstünde madenciliği hemen durdurur.
-- `server.resume_below_cpu_percent`: yeniden başlamadan önce aşılması gereken daha düşük eşik.
-- `server.resume_after_seconds`: sunucunun boşta kalması gereken süre.
-- `server.busy_url`: isteğe bağlı yerel müşteri işi sinyali.
-- `openrouter.enabled`: isteğe bağlı AI durum özetlerini açar; varsayılan kapalıdır.
-- `openrouter.model`: OpenRouter model adı.
-- `openrouter.min_interval_seconds`: AI istekleri arasındaki en kısa süre.
+| Ayar | Görevi |
+| --- | --- |
+| `idle_after_seconds` | XMRig başlamadan önce masaüstünde beklenecek sessiz süre |
+| `cpu_threads_hint_percent` | XMRig thread sayısını hesaplamak için kullanılan yüzde |
+| `server.pause_above_cpu_percent` | Mining'i durduran CPU eşiği |
+| `server.resume_below_cpu_percent` | Yeniden başlamak için gereken düşük CPU eşiği |
+| `server.resume_after_seconds` | Yeniden başlatmadan önce gereken düşük yük süresi |
+| `server.busy_url` | İsteğe bağlı müşteri işi güvenlik sinyali uç noktası |
+| `openrouter.enabled` | İsteğe bağlı AI durum özetleri; varsayılan kapalı |
 
-## Servis olarak çalıştırma
+Linux'ta ayrı, yetkisiz bir hesap kullanın. Örnek systemd birimi [`contrib/systemd/idle-miner-controller.service`](contrib/systemd/idle-miner-controller.service) içindedir; yolları ve log dizinini sunucunuza göre ayarlayın. `KillMode=control-group`, systemd servisi durdurduğunda XMRig'i de kapatır. Denetleyicinin root yetkisine ihtiyacı yoktur.
 
-Linux'ta ayrı, yetkisiz bir kullanıcıyla systemd üzerinden çalıştırın; örnek birim `contrib/systemd/idle-miner-controller.service` içindedir. Bu birimi kullanırken `xmrig.log` yolunu `/var/log/idle-miner-controller/xmrig.log` yapın. `KillMode=control-group`, servis durduğunda XMRig'in de kapanmasını sağlar. Denetleyicinin root yetkisi gerekmez. Windows'ta Görev Zamanlayıcı'yı XMRig yapılandırmasının sahibi olan kullanıcıyla başlatın. Denetleyici, beklenmedik çıkışta miner'ın kapanması için Windows Job Object kullanır.
+Windows'ta Görev Zamanlayıcı'yı XMRig yapılandırmasına sahip hesapla çalıştırın. Windows Job Object, miner sürecinin ömrünü denetleyici sürecine bağlar.
 
-Madenciliği müşteri kapasitesinde yalnızca sözleşmeleriniz ve barındırma sağlayıcınız izin veriyorsa çalıştırın.
+## Üst projeler ve entegrasyonlar
 
-## Sınırlamalar
+Bu depo **bir orkestrasyon katmanıdır**; miner'ın fork'u veya kopyasını içermez.
 
-- Masaüstü giriş algılama Windows, macOS ve Linux X11 içindir. Wayland desteklenmiyor.
-- Sunucu modu CPU kullanımı ve isteğe bağlı yoğunluk uç noktasını kullanır; uygulama içini kendi başına incelemez.
-- `%15` ayarı mantıksal CPU sayısına göre thread sayısına çevrilir (8 thread'de 1 thread). Kesin CPU kotası için işletim sisteminin CPU kota özelliğini kullanın.
+| Proje / API | Denetleyicinin kullanımı |
+| --- | --- |
+| [XMRig](https://github.com/xmrig/xmrig) | Bu denetleyicinin yapılandırıp başlatıp durdurduğu harici miner süreci. Resmi XMRig sürümleri Windows, Linux ve macOS için sunulur. |
+| [OpenRouter](https://openrouter.ai/) | İsteğe bağlı durum özeti API'si; varsayılan olarak kapalıdır ve kontrol politikasının parçası değildir. |
+| Windows Win32 / macOS Core Graphics / Linux X11 | Masaüstü modundaki işletim sistemi veya sistem etkinlik sinyalleri. |
+| [`xprintidle`](https://github.com/g0hl1n/xprintidle) | Linux masaüstünde X11 boşta süresini okur. |
+
+Bu depodaki **MIT lisansı yalnızca denetleyici kodu için geçerlidir**. XMRig ayrı bir [GPL-3.0 projesidir](https://github.com/xmrig/xmrig/blob/master/LICENSE) ve kendi lisans/dağıtım koşulları vardır. XMRig'i bu koşullara uygun biçimde ayrıca edinin ve dağıtın.
+
+## Kaynaktan derleme
+
+Denetleyici, çalışma zamanı Python bağımlılığı olmayan saf bir Python paketidir:
+
+```sh
+python3 -m compileall -q src
+python3 -m pip install build
+python3 -m build
+```
+
+Wheel ve kaynak arşivi `dist/` dizinine yazılır.
 
 ## Lisans
 
-Bu denetleyici MIT lisanslıdır. XMRig ayrı bir projedir ve kendi lisans/dağıtım koşullarına sahiptir.
+Bu denetleyici [MIT Lisansı](LICENSE) ile yayımlanır.
